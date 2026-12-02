@@ -187,6 +187,8 @@
   'assets/vehicles/honda-crosscub110.webp':[[64,34],[79,77],[40,48],[40,67],[51,77],[59,63],[28,80],[24,76]],
   'assets/vehicles/honda-supercub110pro.webp':[[65,24],[84,78],[41,43],[40,64],[52,76],[59,62],[29,78],[24,76]]
  };
+ const BODY_QUICK_NUMBERS=Object.freeze({cockpit:1,front:1,seat:2,covers:4,engine:3,intake:3,exhaust:5,rear:6});
+ const bodyQuickNumber=id=>String(BODY_QUICK_NUMBERS[id]??'').padStart(2,'0');
  const BODY_NAV_IDS=['cockpit','front','seat','covers','engine','intake','exhaust','rear'];
  function positionBodyLabels(anchors,width,height,size,gap=8){
   const radius=size/2,edge=radius+3,separation=size+gap,placed=[];
@@ -221,8 +223,8 @@
   bodyNavObserver?.disconnect();
   scene.querySelectorAll('.bike-point,.bike-leaders').forEach(el=>el.remove());
   const profile=BODY_NAV_ANCHORS[imagePath];
-  const anchors=locations.map(l=>{const point=profile?.[BODY_NAV_IDS.indexOf(l.id)];return {x:Number(point?.[0]??l.x),y:Number(point?.[1]??l.y)};});
-  scene.insertAdjacentHTML('beforeend','<svg class="bike-leaders" aria-hidden="true" focusable="false"></svg>'+locations.map((l,i)=>`<button class="bike-point" data-location="${esc(l.id)}" data-anchor-x="${anchors[i].x}" data-anchor-y="${anchors[i].y}" aria-label="${esc(l.label||l.name)}" title="${esc(l.name)}所在區域" style="left:${anchors[i].x}%;top:${anchors[i].y}%">${String(i+1).padStart(2,'0')}<b>${esc(l.name)}</b></button>`).join(''));
+  const anchors=locations.map(l=>{const reviewedAnchors={"cockpit":{"assets/ct125.webp":[78,60],"assets/vehicles/honda-ct125.webp":[75,60],"assets/vehicles/honda-c125.webp":[77,60],"assets/vehicles/honda-supercub110.webp":[77,59],"assets/vehicles/honda-monkey125.webp":[74,63],"assets/vehicles/honda-msx.webp":[77,60],"assets/vehicles/honda-dax125.webp":[74,64],"assets/vehicles/honda-crosscub110.webp":[74,61],"assets/vehicles/honda-supercub110pro.webp":[78,60]},"covers":{"assets/ct125.webp":[60,51],"assets/vehicles/honda-ct125.webp":[60,51],"assets/vehicles/honda-c125.webp":[43,61],"assets/vehicles/honda-supercub110.webp":[43,61],"assets/vehicles/honda-monkey125.webp":[58,58],"assets/vehicles/honda-msx.webp":[58,50],"assets/vehicles/honda-dax125.webp":[48,53],"assets/vehicles/honda-crosscub110.webp":[42,60],"assets/vehicles/honda-supercub110pro.webp":[43,61]}};const point=reviewedAnchors[l.id]?.[imagePath]||profile?.[BODY_NAV_IDS.indexOf(l.id)];return {x:Number(point?.[0]??l.x),y:Number(point?.[1]??l.y)};});
+  scene.insertAdjacentHTML('beforeend','<svg class="bike-leaders" aria-hidden="true" focusable="false"></svg>'+locations.map((l,i)=>`<button class="bike-point" data-location="${esc(l.id)}" data-anchor-x="${anchors[i].x}" data-anchor-y="${anchors[i].y}" aria-label="${esc(l.label||l.name)}" title="${esc(l.name)}所在區域" style="left:${anchors[i].x}%;top:${anchors[i].y}%">${bodyQuickNumber(l.id)}<b>${esc(l.name)}</b></button>`).join(''));
   bodyNavLayout=()=>{
    const imageRect=img.getBoundingClientRect(),sceneRect=scene.getBoundingClientRect(),buttons=[...scene.querySelectorAll('.bike-point')];
    if(!imageRect.width||!imageRect.height||!buttons.length)return;
@@ -266,9 +268,13 @@
   if(m.sourceEditions?.length){const label=document.createElement('label');label.id='manual-source-edition';label.className='manual-source-edition';label.innerHTML='<span>車台範圍</span><select aria-label="切換車台範圍">'+m.sourceEditions.map(e=>'<option value="'+esc(e.id)+'" '+(e.id===editionId?'selected':'')+'>'+esc(e.label)+'</option>').join('')+'</select>';$('#manual-app .vehicle-switches').prepend(label);label.querySelector('select').onchange=e=>{const p=route().params;p.set('edition',e.target.value);location.hash='#'+p.toString();};}
   $('#manual-app .scene-topline span:first-child').textContent=v.name;
   const img=$('#manual-app .bike-scene>img');img.src=asset(m.image||v.image);img.alt=v.name;
-  renderBodyNavigation($('#manual-app .bike-scene'),img,catalog.locations,m.image||v.image);
-  $('#manual-app .location-links').innerHTML=catalog.locations.map((l,i)=>`<button data-location="${esc(l.id)}"><span>${String(i+1).padStart(2,'0')}</span>${esc(l.name)}</button>`).join('');
+  window.GAGGLE_REFRESH_NAVIGATION=function(catalog){
+   const quickOrder=['cockpit','seat','engine','covers','exhaust','rear'];const quickNames={cockpit:'前叉／把手／輪胎',seat:'油箱與座墊',covers:'車身與電系總成',engine:'進氣／引擎部件',exhaust:'排氣管',rear:'後輪與後避震'};const quickLocations=quickOrder.map(id=>catalog.locations.find(l=>l.id===id)).filter(Boolean).map(l=>({...l,name:quickNames[l.id],label:quickNames[l.id]}));
+  renderBodyNavigation($('#manual-app .bike-scene'),img,quickLocations,m.image||v.image);
+  $('#manual-app .location-links').innerHTML=quickLocations.map((l,i)=>`<button data-location="${esc(l.id)}"><span>${bodyQuickNumber(l.id)}</span>${esc(l.name)}</button>`).join('');
   $('#zone-cards').innerHTML=catalog.assemblies.map((a,i)=>`<button class="zone-btn" data-zone="${esc(a.id)}"><span class="zone-num">${String(i+1).padStart(2,'0')}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.hint)}</small></span><span class="zone-arrow">↗</span></button>`).join('');
+  };
+  window.GAGGLE_REFRESH_NAVIGATION(catalog);
   const previous=$('#manual-model-specs');if(previous){const strip=previous.querySelector('.stat-strip');if(strip)previous.before(strip);previous.remove();}
   const details=document.createElement('details');details.id='manual-model-specs';details.className='manual-model-specs';details.innerHTML=basicInfoHTML(v,m);
   $('#manual-app .hero').before(details);
@@ -290,18 +296,20 @@
   pendingScope=scope;
   enterPromise=(async()=>{
    try{
-    if(!catalogCache.has(scope)){window.MOTO_CATALOG=null;await loadScript(catalogPath);const c=window.MOTO_CATALOG;
+    if(!catalogCache.has(scope)){window.MOTO_CATALOG=null;await loadScript(({"assets/catalogs/honda-monkey125/jb03.js":"assets/catalogs/honda-monkey125/jb03.js?v=86d8f3be9f47","assets/catalogs/honda-monkey125/jb05.js":"assets/catalogs/honda-monkey125/jb05.js?v=1c782f70c304","assets/catalogs/honda-monkey125/jb02.js":"assets/catalogs/honda-monkey125/jb02.js?v=88e036b04dc9","assets/catalogs/honda-dax125/jb04.js":"assets/catalogs/honda-dax125/jb04.js?v=d707aa284be2","assets/catalogs/honda-supercub110/ja44-j.js":"assets/catalogs/honda-supercub110/ja44-j.js?v=86d9e1b1fc90","assets/catalogs/honda-supercub110/ja44-k.js":"assets/catalogs/honda-supercub110/ja44-k.js?v=ae8f666a7534","assets/catalogs/honda-c125/ja48.js":"assets/catalogs/honda-c125/ja48.js?v=8d9b0b8d750c","assets/catalogs/honda-crosscub110/ja45-j.js":"assets/catalogs/honda-crosscub110/ja45-j.js?v=7d107dcac674"})[catalogPath]||catalogPath);const c=window.MOTO_CATALOG;
      if(!c||c.identity?.vehicleId!==v.id||c.identity?.variantId!==m.id)throw new Error('資料的車種或型號不符，已停止開啟。');
      if(edition&&c.sourceEdition?.id!==edition.id)throw new Error('資料的車台範圍不符，已停止開啟。');
      if(!Array.isArray(c.groups)||!c.groups.length||!Array.isArray(c.assemblies)||!Array.isArray(c.locations))throw new Error('手冊資料不完整。');
-     if(!window.MOTO_APPLY_ENGINE_GENERATION_GUARD)await loadScript('assets/release-data.4daf640de2ef.js');
+     if(!(c.identity?.variantId==='ja44'&&["assets/catalogs/release/ja44-j.69cca28b48df.js", "assets/catalogs/release/ja44-k.9d2957b8ff79.js", "assets/catalogs/release/ja44-l.828e7ad6d189.js", "assets/catalogs/release/ja44-j.ddd8940772e7.js", "assets/catalogs/release/ja44-k.7c3243efaef1.js", "assets/catalogs/release/ja44-l.ca90a53584bf.js"].includes(catalogPath))){
+     if(!window.MOTO_APPLY_ENGINE_GENERATION_GUARD)await loadScript('assets/engine-generation-guard.js');
      window.MOTO_APPLY_ENGINE_GENERATION_GUARD(c);
-     if(!window.MOTO_APPLY_VERIFIED_TORQUE_REFS)await loadScript('assets/release-data.4daf640de2ef.js');
+     if(!window.MOTO_APPLY_VERIFIED_TORQUE_REFS)await loadScript('assets/torque-references.js?v=e09346139c7e');
      window.MOTO_APPLY_VERIFIED_TORQUE_REFS(c);
-      if(!window.MOTO_APPLY_TORQUE_FIRST_PASS)await loadScript('assets/release-data.4daf640de2ef.js');
+      if(!window.MOTO_APPLY_TORQUE_FIRST_PASS)await loadScript('assets/torque-first-pass.js');
       window.MOTO_APPLY_TORQUE_FIRST_PASS(c);
-      if(!window.MOTO_APPLY_WORKSHOP_PROCEDURES)await loadScript('assets/release-data.4daf640de2ef.js');
+      if(!window.MOTO_APPLY_WORKSHOP_PROCEDURES)await loadScript('assets/workshop-procedures.js?v=ce2b9685e22f');
       window.MOTO_APPLY_WORKSHOP_PROCEDURES(c);
+     }
      catalogCache.set(scope,c);
     }
     if(token!==routeGeneration)return;

@@ -119,11 +119,24 @@ if(CATALOG.identity.variantId==='ja48'){
 
 
 /* INTEGRATED_SIX_ZONE_NAVIGATION_20261202 */
+function canonicalElectricalPartName(p){
+ const name=p.name||'',sku=p.sku||'';
+ if(/固定|支架|懸吊|橡膠|軸套|間隔|緩衝|蓋|束帶|導線/.test(name))return '';
+ if(/^3160[0-9]-/.test(sku)&&/整流|調壓|穩壓/.test(name))return '整流調壓器';
+ if(/^31700-/.test(sku)&&/矽整流/.test(name))return '矽整流器';
+ if(/^38770-/.test(sku)&&/PGM|ECU|ECM|引擎控制|引擎.*電腦/i.test(name))return '引擎控制電腦';
+ if(!/繼電器/.test(name))return '';
+ if(/起動|啟動|启动/.test(name))return '起動繼電器';
+ if(/方向燈|轉向燈/.test(name))return '方向燈繼電器';
+ if(/電源|主繼電器/.test(name))return '電源繼電器';
+ return '';
+}
 function combineFleetNavigation(c){
+ for(const g of c.groups)for(const p of g.parts){const name=canonicalElectricalPartName(p);if(name)p.name=name;}
  const canonical=id=>({front:'cockpit',intake:'engine',drivetrain:'engine'}[id]||id);
  function remember(gid,part,label){const g=c.groups.find(g=>g.id===gid),p=g?.parts.find(p=>p.n===part);if(!p)return;g.combinedNavigationEntries??=[];if(!g.combinedNavigationEntries.some(e=>e.part===part))g.combinedNavigationEntries.push({part,label:label||p.name});}
  function mergeMeta(a,b){a.partTargets??={};a.entryLabels??={};for(const [gid,part]of Object.entries(b.partTargets||{})){if(a.partTargets[gid]!=null&&a.partTargets[gid]!==part)remember(gid,part,b.entryLabels?.[gid]);else a.partTargets[gid]=part;}for(const [gid,label]of Object.entries(b.entryLabels||{}))if(!a.entryLabels[gid])a.entryLabels[gid]=label;}
- for(const [from,to,name,hint]of [['intake','engine','進氣／引擎結合部件','引擎・變速・離合・進氣・噴射'],['front','cockpit','前叉／把手／輪胎','把手・頭燈・三角台・前叉・前輪']]){
+ for(const [from,to,name,hint]of [['intake','engine','進氣／引擎部件','引擎・變速・離合・進氣・噴射'],['front','cockpit','前叉／把手／輪胎','把手・頭燈・三角台・前叉・前輪']]){
   const a=c.assemblies.find(x=>x.id===to),b=c.assemblies.find(x=>x.id===from);
   if(a){if(b){mergeMeta(a,b);a.sections.push(...b.sections);}a.name=name;a.hint=hint;}
   const q=c.locations.find(x=>x.id===to),old=c.locations.find(x=>x.id===from);
@@ -131,10 +144,23 @@ function combineFleetNavigation(c){
  }
  for(const meta of [...c.assemblies,...c.locations])if(meta.id==='body'||meta.id==='covers'){meta.name='車身與電系總成';meta.label='車身與電系總成';if(meta.id==='body')meta.hint='車架・外蓋・電瓶・電系';}
  c.assemblies=c.assemblies.filter(a=>!['front','intake'].includes(a.id));c.locations=c.locations.filter(l=>!['front','intake'].includes(l.id));
+ const quickOrder=['cockpit','seat','engine','covers','exhaust','rear'];c.locations.sort((a,b)=>quickOrder.indexOf(a.id)-quickOrder.indexOf(b.id));
  for(const g of c.groups)g.assembly=canonical(g.assembly);
  const lower=c.groups.find(g=>g.id==='F-9');
  if(lower){const p=lower.parts.find(p=>/^53219-/.test(p.sku||''));if(p){lower.displayTitle='下三角台';p.name='下三角台總成';lower.assembly='cockpit';for(const a of c.assemblies)for(const section of a.sections)section.groups=section.groups.filter(id=>id!==lower.id);const a=c.assemblies.find(a=>a.id==='cockpit');a.sections.push({name:'下三角台',groups:[lower.id]});a.partTargets??={};a.entryLabels??={};a.partTargets[lower.id]=p.n;a.entryLabels[lower.id]='下三角台';const q=c.locations.find(l=>l.id==='cockpit');q.groups=[...new Set([...q.groups,lower.id])];q.partTargets??={};q.entryLabels??={};q.partTargets[lower.id]=p.n;q.entryLabels[lower.id]='下三角台';}}
  const upper=c.groups.find(g=>g.id==='F-7')?.parts.find(p=>/三角台/.test(p.name)&&!/螺|夾緊|墊|鎖帽/.test(p.name));if(upper){upper.name='上三角台總成';remember('F-7',upper.n,'上三角台');}
+ const handle=c.groups.find(g=>g.id==='F-7');
+ if(handle){handle.displayTitle='把手';for(const meta of [...c.assemblies,...c.locations]){meta.entryLabels??={};if((meta.groups||meta.sections.flatMap(s=>s.groups)).includes(handle.id))meta.entryLabels[handle.id]='把手';if(upper&&meta.partTargets?.[handle.id]===upper.n)delete meta.partTargets[handle.id];}}
+ // Keep the verified lower-clamp group immediately after the handle group's
+ // explicit upper-clamp entry. Do not manufacture an upper clamp for models
+ // whose catalog has no such independent part.
+ if(handle&&lower?.parts.some(p=>/^53219-/.test(p.sku||''))){
+  const cockpit=c.assemblies.find(a=>a.id==='cockpit');
+  if(cockpit){for(const section of cockpit.sections)section.groups=section.groups.filter(id=>id!==lower.id);const section=cockpit.sections.find(s=>s.groups.includes(handle.id));if(section)section.groups.splice(section.groups.indexOf(handle.id)+1,0,lower.id);}
+  for(const q of c.locations)if(q.groups.includes(handle.id)&&q.groups.includes(lower.id)){q.groups=q.groups.filter(id=>id!==lower.id);q.groups.splice(q.groups.indexOf(handle.id)+1,0,lower.id);}
+ }
+ for(const meta of [...c.assemblies,...c.locations])for(const [gid,part]of Object.entries(meta.partTargets||{})){const p=c.groups.find(g=>g.id===gid)?.parts.find(p=>p.n===part),name=p&&canonicalElectricalPartName(p);if(name){meta.entryLabels??={};meta.entryLabels[gid]=name;}}
+
  for(const a of c.assemblies){const seen=new Set();for(const section of a.sections)section.groups=section.groups.filter(id=>{if(seen.has(id))return false;seen.add(id);return true});a.sections=a.sections.filter(s=>s.groups.length);const ids=a.sections.flatMap(s=>s.groups);if(!ids.includes(a.preferred))a.preferred=ids[0];}
  // A throttle-body entrance selects the assembly, never the first O-ring.
  const throttle=c.groups.find(g=>g.id==='E-23'),bodies=throttle?.parts.filter(p=>/^16400-/.test(p.sku||''))||[];
@@ -153,6 +179,7 @@ const assemblyById=Object.fromEntries(assemblies.map(a=>[a.id,a]));
 const locations=CATALOG.locations;
 const locationById=Object.fromEntries(locations.map(l=>[l.id,l]));
 const groupTitle=g=>g.displayTitle||g.title;
+const selectedModuleTitle=g=>{if(g.id===activeGroup&&!groupManualSelected){if(g.combinedNavigationEntries?.some(e=>e.part===activePart&&e.label==='上三角台'))return '上三角台';const p=g.parts.find(p=>p.n===activePart),name=p&&canonicalElectricalPartName(p);if(name)return name;}return groupTitle(g);};
 const CART_ICON='<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h2l2.2 11.5a2 2 0 0 0 2 1.5H18a2 2 0 0 0 2-1.6L22 7H6"/><circle cx="10" cy="21" r="1"/><circle cx="18" cy="21" r="1"/></svg>';
 const zoneNames=Object.fromEntries(assemblies.map(a=>[a.id,a.name]));
 const gOrder = CATALOG.regions;
@@ -328,13 +355,13 @@ function enterLocation(id){
 }
 function originalElectricalNavigationEntries(g){
  if(g.id==='F-4'&&!CATALOG.groups.some(x=>x.id==='F-3')){const parts=g.parts.filter(p=>/後視鏡/.test(p.name)&&!/螺|蓋|套|固定|支架|座/.test(p.name));return parts.length?[{part:parts[0].n,parts:parts.map(p=>p.n),label:'後視鏡總成'}]:[];}
- if(g.id!=='F-38')return g.parts.flatMap(p=>{let label='';if(/固定|螺|墊圈|墊片|支架|外蓋|蓋帽|軟管|拉索|彈簧|修理/.test(p.name))return [];if(/(?:輪速|車速).*感測器/.test(p.name))label=p.name.replace(/總成|組件/g,'');else if(/怠速空氣控制閥/.test(p.name))label='怠速空氣控制閥';else if(/燃油泵(?:總成|單元)/.test(p.name))label='燃油泵總成';else if(/鎖具組|鑰匙套件|鑰匙與鎖組|電門鎖總成/.test(p.name))label=p.name;else if(/座[墊席].*鎖(?:芯|扣組件|組件|總成)?$/.test(p.name))label=p.name;else if(/(?:前|驅動).*齒(?:盤|輪)/.test(p.name)&&g.id==='E-17')label='前齒盤';else if(/^4120[01]-/.test(p.sku||'')&&/(?:後|被動).*齒盤/.test(p.name)&&/^F-19/.test(g.id))label='後齒盤';return label?[{part:p.n,label}]:[];});
- return g.parts.filter(p=>!/支架|固定套|固定橡膠|緩衝|間隔套|軸套|懸吊|束帶|墊|開關|外蓋|拔取|導線/.test(p.name)).flatMap(p=>{let label='';if(/引擎.*(?:電腦|控制單元)|PGM.?FI.*單元|ECU|ECM/i.test(p.name))label='ECU／引擎控制單元';else if(/整流|調壓|穩壓/.test(p.name))label=/矽/.test(p.name)?'矽整流器':'整流調壓器';else if(/繼電器/.test(p.name))label=p.name.replace(/組件|總成/g,'');else if(/點火.*線圈/.test(p.name))label='點火線圈';else if(/智慧鑰匙.*控制單元/.test(p.name))label='智慧鑰匙控制單元';else if(/喇叭/.test(p.name))label='喇叭';else if(/偏航|加速度/.test(p.name))label=p.name.replace(/總成|組件/g,'');return label?[{part:p.n,label}]:[]});
+ if(g.id!=='F-38')return g.parts.flatMap(p=>{let label='';if(/固定|螺|墊圈|墊片|支架|外蓋|蓋帽|軟管|拉索|彈簧|修理/.test(p.name))return [];if(canonicalElectricalPartName(p))label=canonicalElectricalPartName(p);else if(/(?:輪速|車速).*感測器/.test(p.name))label=p.name.replace(/總成|組件/g,'');else if(/怠速空氣控制閥/.test(p.name))label=p.name;else if(/燃油泵(?:總成|單元)/.test(p.name))label='燃油泵總成';else if(/鎖具組|鑰匙套件|鑰匙與鎖組|電門鎖總成/.test(p.name))label=p.name;else if(/座[墊席].*鎖(?:芯|扣組件|組件|總成)?$/.test(p.name))label=p.name;else if(/(?:前|驅動).*齒(?:盤|輪)/.test(p.name)&&g.id==='E-17')label='前齒盤';else if(/^4120[01]-/.test(p.sku||'')&&/(?:後|被動).*齒盤/.test(p.name)&&/^F-19/.test(g.id))label='後齒盤';return label?[{part:p.n,label}]:[];});
+ return g.parts.filter(p=>!/支架|固定套|固定橡膠|緩衝|間隔套|軸套|懸吊|束帶|墊|開關|外蓋|拔取|導線/.test(p.name)).flatMap(p=>{let label='';if(/引擎.*(?:電腦|控制單元)|PGM.?FI.*單元|ECU|ECM/i.test(p.name))label=p.name;else if(/整流|調壓|穩壓/.test(p.name))label=/矽/.test(p.name)?'矽整流器':'整流調壓器';else if(/繼電器/.test(p.name))label=p.name.replace(/組件|總成/g,'');else if(/點火.*線圈/.test(p.name))label='點火線圈';else if(/智慧鑰匙.*控制單元/.test(p.name))label='智慧鑰匙控制單元';else if(/喇叭/.test(p.name))label='喇叭';else if(/偏航|加速度/.test(p.name))label=p.name.replace(/總成|組件/g,'');return label?[{part:p.n,label}]:[]});
 }
 function electricalNavigationEntries(g){
  const list=[...originalElectricalNavigationEntries(g),...(g.combinedNavigationEntries||[])],extras=window.GAGGLE_COMPONENT_NAVIGATION_ENTRIES?.[CATALOG.identity.variantId]?.[g.id]||[];
  for(const e of extras){if(!g.parts.some(p=>p.n===e.part&&p.sku===e.sku))throw Error('Unexpected component navigation target');if(!list.some(x=>x.part===e.part))list.push({part:e.part,label:e.label});}
- return list;
+ return list.map(e=>{const p=g.parts.find(p=>p.n===e.part),name=p&&canonicalElectricalPartName(p);return name?{...e,label:name}:e;});
 }
 function moduleEntrySelected(id,n){
  if(id!==activeGroup)return false;
@@ -533,7 +560,7 @@ const optionScrollProgress=window.GAGGLE_OPTION_SCROLL_PROGRESS||(()=>{
 })();
 
 function renderViewer(){
- const g=group(),v=pageInfo();$('#breadcrumb').textContent='車身導覽 / '+(activeLocation?locationById[activeLocation].name:zoneNames[activeZone]);$('#module-title').textContent=groupTitle(g);$('#module-original').textContent=g.original;$('#module-original').title=g.namingNote||('原廠圖組名稱：'+g.title);$('#module-code').textContent=g.id;
+ const g=group(),v=pageInfo();$('#breadcrumb').textContent='車身導覽 / '+(activeLocation?locationById[activeLocation].name:zoneNames[activeZone]);$('#module-title').textContent=selectedModuleTitle(g);$('#module-original').textContent=selectedModuleTitle(g)===groupTitle(g)?g.original:'';$('#module-original').hidden=selectedModuleTitle(g)!==groupTitle(g);$('#module-original').title=g.namingNote||('原廠圖組名稱：'+g.title);$('#module-code').textContent=g.id;
  renderNumberIndex();
  $$('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===activeView);b.setAttribute('aria-selected',b.dataset.view===activeView)});
  $('#viewer-page-info').textContent=v.page?docLabel(v.kind,v.page,v.document):'目前未建立維修程序對應';
@@ -828,7 +855,7 @@ function fullViewer(){
  if(activeView!=='diagram') {openDocumentReader(v.kind,v.page,v.document);return;}
  const g=group();
  const hp=getPins().map(h=>{const p=g.parts.find(p=>p.n===h.n);return `<button class="diagram-point ${h.n===activePart?'active':''}" style="left:${h.x}%;top:${h.y}%" data-full-pin="${h.n}" aria-label="零件 ${h.n} ${safe(p.name)}">${h.n}</button>`}).join('');
- showModal(groupTitle(g)+' · 放大分解圖',`<div class="full-controls" style="flex-wrap:wrap;align-items:center"><button class="small-btn primary" id="full-return">回到選取零件 ↗</button><div class="full-zoom-controls" role="group" aria-label="分解圖縮放" style="display:flex;gap:6px;align-items:center;white-space:nowrap;margin-left:auto"><button class="small-btn" type="button" id="full-minus" aria-label="縮小分解圖">−</button><button class="small-btn" type="button" id="full-fit" aria-label="分解圖適合畫面">適合</button><button class="small-btn" type="button" id="full-plus" aria-label="放大分解圖">＋</button><span id="full-scale-label" style="min-width:35px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums" aria-live="polite">100%</span></div></div><div class="full-image-wrap"><div class="full-artwork" id="full-artwork"><img id="full-image" src="${safe(assetURL(v.src))}" alt="${safe(g.title)}分解圖">${hp}</div></div><div class="full-selected" id="full-selected" aria-live="polite"></div><div class="number-grid full-number-grid">${g.parts.map(p=>`<button class="number-chip ${p.n===activePart?'active':''}" data-full-index="${p.n}" aria-label="零件${p.n}">${p.n}</button>`).join('')}</div>`);
+ showModal(selectedModuleTitle(g)+' · 放大分解圖',`<div class="full-controls" style="flex-wrap:wrap;align-items:center"><button class="small-btn primary" id="full-return">回到選取零件 ↗</button><div class="full-zoom-controls" role="group" aria-label="分解圖縮放" style="display:flex;gap:6px;align-items:center;white-space:nowrap;margin-left:auto"><button class="small-btn" type="button" id="full-minus" aria-label="縮小分解圖">−</button><button class="small-btn" type="button" id="full-fit" aria-label="分解圖適合畫面">適合</button><button class="small-btn" type="button" id="full-plus" aria-label="放大分解圖">＋</button><span id="full-scale-label" style="min-width:35px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums" aria-live="polite">100%</span></div></div><div class="full-image-wrap"><div class="full-artwork" id="full-artwork"><img id="full-image" src="${safe(assetURL(v.src))}" alt="${safe(g.title)}分解圖">${hp}</div></div><div class="full-selected" id="full-selected" aria-live="polite"></div><div class="number-grid full-number-grid">${g.parts.map(p=>`<button class="number-chip ${p.n===activePart?'active':''}" data-full-index="${p.n}" aria-label="零件${p.n}">${p.n}</button>`).join('')}</div>`);
  const select=n=>{
   choosePart(n,false);const p=part();
   $('#full-selected').innerHTML=`<div class="full-selected-info"><b>#${p.n} ${safe(p.name)}</b><span>${safe(p.sku)}</span><span class="full-selected-torque">扭力值：${safe(torqueText(p))}${p.torqueStatus!=='not-applicable'?' · '+safe(torqueBasis(p)):''}</span></div><div class="full-selected-actions"><button class="small-btn" id="full-copy-sku" aria-label="複製料號 ${safe(p.sku)}">複製料號</button><button class="small-btn primary" id="full-add-cart" aria-label="將零件 ${p.n} ${safe(p.name)} 加入清單">${CART_ICON} 加入清單</button></div><small id="full-cart-status" class="full-cart-status"></small>`;

@@ -187,7 +187,7 @@
   'assets/vehicles/honda-crosscub110.webp':[[64,34],[79,77],[40,48],[40,67],[51,77],[59,63],[28,80],[24,76]],
   'assets/vehicles/honda-supercub110pro.webp':[[65,24],[84,78],[41,43],[40,64],[52,76],[59,62],[29,78],[24,76]]
  };
- const BODY_QUICK_NUMBERS=Object.freeze({cockpit:1,front:1,seat:2,covers:3,engine:4,intake:4,exhaust:5,rear:6});
+ const BODY_QUICK_NUMBERS=Object.freeze({cockpit:1,front:1,seat:2,covers:4,engine:3,intake:3,exhaust:5,rear:6});
  const bodyQuickNumber=id=>String(BODY_QUICK_NUMBERS[id]??'').padStart(2,'0');
  const BODY_NAV_IDS=['cockpit','front','seat','covers','engine','intake','exhaust','rear'];
  function positionBodyLabels(anchors,width,height,size,gap=8){
@@ -269,8 +269,9 @@
   $('#manual-app .scene-topline span:first-child').textContent=v.name;
   const img=$('#manual-app .bike-scene>img');img.src=asset(m.image||v.image);img.alt=v.name;
   window.GAGGLE_REFRESH_NAVIGATION=function(catalog){
-  renderBodyNavigation($('#manual-app .bike-scene'),img,catalog.locations,m.image||v.image);
-  $('#manual-app .location-links').innerHTML=catalog.locations.map((l,i)=>`<button data-location="${esc(l.id)}"><span>${bodyQuickNumber(l.id)}</span>${esc(l.name)}</button>`).join('');
+   const quickOrder=['cockpit','seat','engine','covers','exhaust','rear'];const quickNames={cockpit:'前叉／把手／輪胎',seat:'油箱與座墊',covers:'車身與電系總成',engine:'進氣／引擎部件',exhaust:'排氣管',rear:'後輪與後避震'};const quickLocations=quickOrder.map(id=>catalog.locations.find(l=>l.id===id)).filter(Boolean).map(l=>({...l,name:quickNames[l.id],label:quickNames[l.id]}));
+  renderBodyNavigation($('#manual-app .bike-scene'),img,quickLocations,m.image||v.image);
+  $('#manual-app .location-links').innerHTML=quickLocations.map((l,i)=>`<button data-location="${esc(l.id)}"><span>${bodyQuickNumber(l.id)}</span>${esc(l.name)}</button>`).join('');
   $('#zone-cards').innerHTML=catalog.assemblies.map((a,i)=>`<button class="zone-btn" data-zone="${esc(a.id)}"><span class="zone-num">${String(i+1).padStart(2,'0')}</span><span><strong>${esc(a.name)}</strong><small>${esc(a.hint)}</small></span><span class="zone-arrow">↗</span></button>`).join('');
   };
   window.GAGGLE_REFRESH_NAVIGATION(catalog);
